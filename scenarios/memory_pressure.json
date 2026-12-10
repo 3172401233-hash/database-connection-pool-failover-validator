@@ -1,0 +1,39 @@
+{
+  "name": "memory-pressure-hard-limits",
+  "time_unit": "ms",
+  "limits": {
+    "max_connections_per_pool": 4,
+    "max_transactions": 8,
+    "max_prepared_statements": 6,
+    "max_wait_queue": 3,
+    "max_reconnect_queue": 2,
+    "max_reconnect_states": 8,
+    "max_outcomes": 16,
+    "max_audit_events": 1024,
+    "connection_bytes": 4096,
+    "transaction_bytes": 8192,
+    "statement_bytes": 4096,
+    "session_bytes": 4096,
+    "wait_bytes": 4096,
+    "reconnect_bytes": 4096,
+    "outcome_bytes": 8192,
+    "wal_entries": 16,
+    "wal_bytes": 8192,
+    "max_session_variables": 4,
+    "max_variable_bytes": 1024
+  },
+  "flood": {
+    "connections": 5,
+    "transactions": 9,
+    "prepared_statements": 7,
+    "wait_tickets": 4,
+    "reconnect_attempts": 3
+  },
+  "expected_rejection_resources": [
+    "connections:pressure",
+    "transactions",
+    "prepared_statements",
+    "wait_queue:pressure",
+    "reconnect_queue"
+  ]
+}

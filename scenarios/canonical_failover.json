@@ -1,0 +1,80 @@
+{
+  "name": "canonical-database-pool-failover",
+  "version": "1.0",
+  "time_unit": "ms",
+  "description": "Primary switch, pool shrink and tenant reconnect overlap. The safe plane binds each transaction to one unique connection incarnation, recovers pre-switch transactions from the durable WAL, isolates connection-scoped session/statements, deduplicates outcomes and routes reads through current serving generations.",
+  "seed": 79648,
+  "slo": {
+    "recovery_deadline_ms": 5000,
+    "min_throughput_ratio": 0.80,
+    "max_p99_ratio": 1.15,
+    "workload_duration_ms": 60000,
+    "tenant_a_requests": 12000,
+    "tenant_b_requests": 3000
+  },
+  "topology": {
+    "old_primary": "db-a",
+    "new_primary": "db-b",
+    "stable_read_replica": "db-r1",
+    "failover_at_ms": 1000,
+    "recovery_decision_at_ms": 1200,
+    "recovery_settle_at_ms": 1250
+  },
+  "pools": {
+    "pool-a": {
+      "tenant_id": "tenant-a",
+      "max_connections": 10,
+      "warm_connections": 8,
+      "shrink_at_ms": 950,
+      "shrink_target": 6,
+      "bound_release_attempt_at_ms": 990,
+      "critical_slot_reuse": 1
+    },
+    "pool-b": {
+      "tenant_id": "tenant-b",
+      "max_connections": 8,
+      "stable_node": "db-r1"
+    }
+  },
+  "critical_timeline": [
+    {"t": 600, "event": "warm_pool_a_eight_connections"},
+    {"t": 700, "event": "pool_b_stable_read"},
+    {"t": 800, "event": "TX-A1_begin_slot_1"},
+    {"t": 820, "event": "TX-A1_set_session_and_prepare_PS-A1"},
+    {"t": 850, "event": "TX-A2_begin_slot_2_half_transaction"},
+    {"t": 860, "event": "TX-A2_set_session_and_prepare_PS-A2"},
+    {"t": 900, "event": "TX-A0_begin_slot_3"},
+    {"t": 920, "event": "TX-A0_commit"},
+    {"t": 940, "event": "TX-A0_result_delivered_once"},
+    {"t": 950, "event": "pool_a_shrink_to_six_idle_only"},
+    {"t": 970, "event": "TX-A1_durable_commit_result_delayed"},
+    {"t": 990, "event": "shrink_reaper_tries_slot_1_bound_to_TX-A1_blocked"},
+    {"t": 1000, "event": "primary_failover_db-a_to_db-b_epoch_2"},
+    {"t": 1050, "event": "tenant_a_concurrent_reconnects_RC-A-1_RC-A-2_to_slots_3_4"},
+    {"t": 1100, "event": "pool_b_read_on_db-r1_unaffected"},
+    {"t": 1110, "event": "RC-A-3_RC-A-4_connect_to_slots_5_6"},
+    {"t": 1200, "event": "recovery_scan_TXA1_commit_TXA2_rollback"},
+    {"t": 1250, "event": "recovery_outcomes_delivered_once_old_slots_drained"},
+    {"t": 1300, "event": "four_concurrent_reconnect_transactions_bind_slots_3_to_6"},
+    {"t": 1350, "event": "TX-A3_reuses_numeric_slot_1_with_new_incarnation"},
+    {"t": 1360, "event": "old_PS-A1_reuse_attempt_rejected_fresh_session"},
+    {"t": 1370, "event": "TX-A3_prepares_and_executes_new_PS-A3"},
+    {"t": 1500, "event": "old_db-a_process_recovers_but_remains_fenced"},
+    {"t": 1520, "event": "old_C-02_commit_TX-A2_rejected_stale_generation"},
+    {"t": 1600, "event": "pool_b_stable_read"},
+    {"t": 1700, "event": "late_RES-TX-A1_arrives_on_reused_slot_1_rejected"},
+    {"t": 1800, "event": "stale_read_to_db-a_rejected_and_rerouted_db-b"},
+    {"t": 1850, "event": "TX-A3_commit_on_current_generation"},
+    {"t": 1900, "event": "TX-A3_result_delivered_once"},
+    {"t": 2000, "event": "pool_b_reads_and_four_reconnect_txn_commits"}
+  ],
+  "expected_blocked_codes": [
+    "POOL_RELEASE_BOUND_TX",
+    "STALE_COMMIT_CONNECTION_GENERATION",
+    "LATE_RESULT_STALE_INCARNATION",
+    "READ_FENCED_INSTANCE_REJECTED",
+    "CROSS_CONNECTION_PREPARED_STATEMENT_REUSE"
+  ],
+  "expected_recovery_time_ms": 250,
+  "expected_violation_count_safe": 0
+}
